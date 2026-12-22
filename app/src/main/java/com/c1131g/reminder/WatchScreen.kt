@@ -4,6 +4,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -180,6 +181,8 @@ internal fun WatchScreen(
         null -> Unit
     }
 
+    // Results stay still while you type; a title you mark watched fades and the rest close the gap.
+    val moving = words.isEmpty()
     LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = TabBarInset)) {
         item(key = "filters") {
             Column {
@@ -201,6 +204,7 @@ internal fun WatchScreen(
         // The pick belongs to the unwatched list; while searching or filtering by genre, results come first.
         if (!showWatched && words.isEmpty() && activeGenre == null && library.isNotEmpty()) item(key = "pick") {
             PickCard(
+                modifier = rowMotion(moving),
                 label = pickLabel,
                 pick = todaySuggestion?.item,
                 onWatched = { todaySuggestion?.item?.let { reviewing = it } },
@@ -240,7 +244,7 @@ internal fun WatchScreen(
         } else {
             item(key = "gap") { Spacer(Modifier.height(16.dp)) }
             itemsIndexed(shown, key = { _, media -> media.id }) { index, media ->
-                Column(Modifier.insetGroupItem(index, shown.size)) {
+                Column(rowMotion(moving).insetGroupItem(index, shown.size)) {
                     if (index > 0) CellDivider(startInset = 52.dp)
                     CellRow(
                         onClick = { viewingId = media.id },
@@ -322,20 +326,25 @@ internal fun WatchScreen(
 /** Today's pick as a hero card: the one thing to watch tonight, with one clear action. */
 @Composable
 private fun PickCard(
-    label: String, pick: MediaEntity?, onWatched: () -> Unit, onOpen: () -> Unit,
+    modifier: Modifier, label: String, pick: MediaEntity?, onWatched: () -> Unit, onOpen: () -> Unit,
     onClear: () -> Unit, onSuggest: (another: Boolean) -> Unit,
 ) {
     val colors = Crem.colors
     Column(
-        Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(colors.accent.copy(alpha = 0.12f)).padding(20.dp),
+        modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(colors.accent.copy(alpha = 0.12f)).animateContentSize(cremSpring()).padding(20.dp),
     ) {
         Text(label.uppercase(), style = CremType.caption, color = colors.accent)
         Spacer(Modifier.height(6.dp))
         if (pick != null) {
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open details", onClick = onOpen)) {
-                Text(pick.title, style = CremType.title3, color = colors.label)
-                Text((listOf(typeLabel(pick.mediaType)) + pick.tags()).joinToString(" · "), style = CremType.subhead, color = colors.secondaryLabel)
+                // Only the title changes with the pick; the buttons under it stay where they are.
+                SwapUp(pick, key = { it.id }) { shown ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(shown.title, style = CremType.title3, color = colors.label)
+                        Text((listOf(typeLabel(shown.mediaType)) + shown.tags()).joinToString(" · "), style = CremType.subhead, color = colors.secondaryLabel)
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             PrimaryButton("Mark watched", onClick = onWatched)
@@ -497,7 +506,7 @@ private fun MediaEditor(
         }
         if (title.length > 240) SectionFooter("Keep the title under 240 characters.", Crem.colors.red)
         SectionHeader("Genres")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { name -> ChoicePill(name, name in genres) { genres = if (name in genres) genres - name else genres + name } }
         }
         if (existing != null) {
@@ -520,7 +529,7 @@ private fun MediaReviewSheet(item: MediaEntity, onDismiss: () -> Unit, onSave: (
         onConfirm = { onSave(rating, note.trim()) },
     ) {
         SectionHeader("Your rating")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (1..5).forEach { score -> ChoicePill("$score", rating == score) { rating = score } }
         }
         SectionHeader("Review")

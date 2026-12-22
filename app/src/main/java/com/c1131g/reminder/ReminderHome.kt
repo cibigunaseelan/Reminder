@@ -5,9 +5,11 @@ import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +83,9 @@ private const val UNDO_WINDOW_MS = 4_000L
 
 /** Room kept clear under the floating tab bar so the last row can scroll above it. */
 internal val TabBarInset = 96.dp
+
+/** Settings opens over the tabs from the gear on Today and Dashboard. */
+private const val SETTINGS = 4
 
 private fun greeting(now: LocalTime): String = when (now.hour) {
     in 5..11 -> "Good morning"
@@ -143,7 +149,10 @@ internal fun ReminderHome(
     val syncState by ReminderSync.state.collectAsState()
     var selected by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(watchOpenRequests) { if (watchOpenRequests > 0) selected = 2 }
-    BackHandler(enabled = selected != 0) { selected = 0 }
+    var openedFrom by rememberSaveable { mutableIntStateOf(0) }
+    val openSettings = { openedFrom = selected; selected = SETTINGS }
+    val back = { selected = if (selected == SETTINGS) openedFrom else 0 }
+    BackHandler(enabled = selected != 0, onBack = back)
     var editing by remember { mutableStateOf<ReminderItem?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
@@ -192,13 +201,17 @@ internal fun ReminderHome(
         containerColor = colors.groupedBackground,
         snackbarHost = { Box(Modifier.padding(bottom = TabBarInset)) { CremSnackbarHost(snackbar) } },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        val wide = maxWidth >= 600.dp
+        val tabs = destinations.take(SETTINGS)
+        if (wide) AppRail(tabs.map { it.title }, tabs.map { it.icon }, selected) { selected = it }
         Column(
             modifier = Modifier.fillMaxSize()
                 .then(if (selected == 2) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                .padding(horizontal = 20.dp),
+                .padding(start = if (wide) RailWidth + 20.dp else 20.dp, end = 20.dp),
         ) {
-            LargeTitle(destinations[selected].title, subtitle = subtitles[selected]) {
+            LargeTitle(destinations[selected].title, subtitle = subtitles[selected], onBack = back.takeIf { selected == SETTINGS }) {
+                if (selected == 0 || selected == 3) TopIconButton(Icons.Outlined.Settings, "Settings", openSettings)
                 when (selected) {
                     0, 1 -> TopIconButton(Icons.Rounded.Add, "Add reminder") { editing = null; editorError = null; editorOpen = true }
                     2 -> {
@@ -236,8 +249,9 @@ internal fun ReminderHome(
                         }
                         groups.forEach { (header, rows) ->
                             SectionHeader(header)
-                            InsetGroup {
-                                rows.forEachIndexed { index, (item, due) ->
+                            InsetGroup(Modifier.animateContentSize(cremSpring())) {
+                                // Keyed, so the row below a completed one doesn't inherit its tick.
+                                rows.forEachIndexed { index, (item, due) -> key(item.id) {
                                     if (index > 0) CellDivider(startInset = 52.dp)
                                     ReminderRow(
                                         item, due,
@@ -254,7 +268,7 @@ internal fun ReminderHome(
                                             } catch (error: Exception) { actionMessage = error.message ?: "Couldn't snooze this reminder. Try again." }
                                         } },
                                     )
-                                }
+                                } }
                             }
                         }
                         SectionFooter(if (selected == 0) "Tap the circle when you're done. Tap Undo if you change your mind." else "Tap a reminder to change or delete it.")
@@ -263,8 +277,8 @@ internal fun ReminderHome(
                 }
             }
         }
-        GlassTabBar(
-            titles = destinations.map { it.title }, icons = destinations.map { it.icon }, selected = selected, onSelect = { selected = it },
+        if (!wide) GlassTabBar(
+            titles = tabs.map { it.title }, icons = tabs.map { it.icon }, selected = selected, onSelect = { selected = it },
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth(),
         )
         }
@@ -542,13 +556,13 @@ private fun ReminderEditor(
             InsetGroup { ValueCell("Repeats", "Every year") }
             SectionFooter("Birthdays repeat every year. A 29 February birthday falls on 28 February in other years.")
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RepeatRule.entries.forEach { rule -> ChoicePill(repeatLabel(rule), repeat == rule) { repeat = rule } }
             }
             Reveal(repeat == RepeatRule.WEEKDAYS) {
                 Column {
                     SectionHeader("Days")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DayOfWeek.entries.forEach { day ->
                             val bit = 1 shl (day.value - 1)
                             ChoicePill(day.name.take(3).lowercase().replaceFirstChar(Char::uppercase), mask and bit != 0) { mask = mask xor bit }

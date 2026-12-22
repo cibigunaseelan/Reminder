@@ -1,7 +1,17 @@
 package com.c1131g.reminder
 
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.material3.Surface
@@ -89,6 +99,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -203,9 +214,11 @@ fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
 
 /** An iOS-style header: actions sit top-right like a navigation bar, then the large title and an optional subtitle. */
 @Composable
-fun LargeTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun LargeTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) TopIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", onBack)
+            Spacer(Modifier.weight(1f))
             actions()
         }
         Text(title, style = CremType.largeTitle, color = Crem.colors.label)
@@ -403,10 +416,10 @@ fun ChoicePill(text: String, selected: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(Modifier.heightIn(min = 48.dp).pressScale(source), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.height(36.dp).clip(CircleShape)
+            Modifier.height(48.dp).clip(CircleShape)
                 .background(if (selected) colors.accent else colors.fill)
                 .clickable(source, indication = null, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) { Text(text, style = CremType.subhead.copy(fontWeight = FontWeight.Medium), color = if (selected) Color.White else colors.label) }
     }
@@ -420,6 +433,26 @@ fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
         exit = shrinkVertically(cremSpring()) + fadeOut(cremSpring()),
     ) { content() }
 }
+
+/** Replaces [target] in place when its [key] changes: the new one rises in as the old one leaves. */
+@Composable
+fun <T> SwapUp(target: T, key: (T) -> Any, content: @Composable (T) -> Unit) {
+    val move = cremSpring<IntOffset>()
+    val fade = cremSpring<Float>()
+    AnimatedContent(
+        targetState = target,
+        contentKey = key,
+        transitionSpec = {
+            (slideInVertically(move) { it / 2 } + fadeIn(fade)) togetherWith (slideOutVertically(move) { -it / 2 } + fadeOut(fade))
+        },
+        label = "swap",
+    ) { content(it) }
+}
+
+/** A lazy list row that fades in or out while its neighbours slide to fill the gap. */
+@Composable
+fun LazyItemScope.rowMotion(enabled: Boolean): Modifier =
+    if (enabled) Modifier.animateItem(cremSpring(), cremSpring(), cremSpring()) else Modifier
 
 // ---- Sheets and alerts ----
 
@@ -484,7 +517,8 @@ fun GlassTabBar(titles: List<String>, icons: List<ImageVector>, selected: Int, o
         BoxWithConstraints(Modifier.padding(5.dp).height(58.dp)) {
             val itemWidth = maxWidth / titles.size
             val lens by animateDpAsState(itemWidth * selected, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "tabLens")
-            Box(Modifier.offset(x = lens).width(itemWidth).fillMaxHeight().clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)))
+            // A page opened over the tabs, such as Settings, has no tab to mark.
+            if (selected in titles.indices) Box(Modifier.offset(x = lens).width(itemWidth).fillMaxHeight().clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)))
             Row(Modifier.fillMaxSize()) {
                 titles.forEachIndexed { index, title ->
                     val isSelected = index == selected
@@ -506,5 +540,39 @@ fun GlassTabBar(titles: List<String>, icons: List<ImageVector>, selected: Int, o
                 }
             }
         }
+    }
+}
+
+/** Width of [AppRail], so the page beside it can start clear of it. */
+val RailWidth = 80.dp
+
+/** The tabs on a tablet or unfolded screen: a quiet rail on the leading edge in place of the tab bar. */
+@Composable
+fun AppRail(
+    titles: List<String>,
+    icons: List<ImageVector>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(Modifier.width(RailWidth).fillMaxHeight()) {
+        NavigationRail(containerColor = Color.Transparent, modifier = Modifier.weight(1f)) {
+            titles.forEachIndexed { index, title ->
+                NavigationRailItem(
+                    selected = selected == index,
+                    onClick = { onSelect(index) },
+                    icon = { Icon(icons[index], contentDescription = null) },
+                    label = { Text(title, style = MaterialTheme.typography.labelSmall) },
+                    colors =
+                        NavigationRailItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = Color.Transparent,
+                            unselectedIconColor = Crem.colors.secondaryLabel,
+                            unselectedTextColor = Crem.colors.secondaryLabel,
+                        ),
+                )
+            }
+        }
+        VerticalDivider(thickness = 0.5.dp, color = Crem.colors.separator)
     }
 }

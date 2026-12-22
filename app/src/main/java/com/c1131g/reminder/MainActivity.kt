@@ -21,7 +21,6 @@ import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Image
@@ -310,7 +309,7 @@ class MainActivity : FragmentActivity() {
 private fun AppMark(size: Dp) {
     val shape = RoundedCornerShape(size * 0.225f)
     Box(
-        Modifier.size(size).shadow(8.dp, shape, ambientColor = Crem.colors.accent).clip(shape)
+        Modifier.landing().size(size).shadow(8.dp, shape, ambientColor = Crem.colors.accent).clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF5E5CE6), Color(0xFF8E44D9)))),
         contentAlignment = Alignment.Center,
     ) { Image(painterResource(R.drawable.ic_crem_mark), contentDescription = null, modifier = Modifier.size(size * 0.6f)) }
@@ -344,30 +343,32 @@ private fun LoginScreen(busy: Boolean, message: String?, onSignIn: (String, Stri
     val colors = Crem.colors
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 480.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AppMark(80.dp)
-        Spacer(Modifier.height(12.dp))
-        Text("Crem", style = CremType.headline, color = colors.accent)
-        Spacer(Modifier.height(16.dp))
-        Text("Welcome back", style = CremType.largeTitle, color = colors.label, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text("Sign in to your private space.", style = CremType.body, color = colors.secondaryLabel, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(32.dp))
-        LoginField(email, { email = it }, "Email", KeyboardType.Email)
-        Spacer(Modifier.height(12.dp))
-        LoginField(password, { password = it }, "Password", KeyboardType.Password)
-        if (message != null) {
+    Arriving {
+        Column(
+            modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 480.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AppMark(80.dp)
             Spacer(Modifier.height(12.dp))
-            Text(message, style = CremType.subhead, color = colors.red, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        }
-        Spacer(Modifier.height(24.dp))
-        PrimaryButton(if (busy) "Signing in…" else "Sign in", enabled = !busy && email.isNotBlank() && password.isNotBlank()) {
-            onSignIn(email, password)
+            Text("Crem", style = CremType.headline, color = colors.accent)
+            Spacer(Modifier.height(16.dp))
+            Text("Welcome back", style = CremType.largeTitle, color = colors.label, textAlign = TextAlign.Center, modifier = Modifier.arrive())
+            Spacer(Modifier.height(6.dp))
+            Text("Sign in to your private space.", style = CremType.body, color = colors.secondaryLabel, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(32.dp))
+            LoginField(email, { email = it }, "Email", KeyboardType.Email)
+            Spacer(Modifier.height(12.dp))
+            LoginField(password, { password = it }, "Password", KeyboardType.Password)
+            if (message != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(message, style = CremType.subhead, color = colors.red, textAlign = TextAlign.Center, modifier = Modifier.arrive().fillMaxWidth())
+            }
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(if (busy) "Signing in…" else "Sign in", enabled = !busy && email.isNotBlank() && password.isNotBlank()) {
+                onSignIn(email, password)
+            }
         }
     }
 }

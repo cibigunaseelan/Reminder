@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,23 +24,25 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,10 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,6 +113,8 @@ internal fun WatchScreen(
     addRequests: Int = 0,
     importRequests: Int = 0,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    list: LazyListState = rememberLazyListState(),
+    header: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -171,21 +182,21 @@ internal fun WatchScreen(
     val otherCount = if (showWatched) toWatch.size else watched.size
     val pickLabel = if (suggestionType(LocalDate.now()) == "MOVIE") "Today's movie" else "Today's series"
 
-    when (picker) {
+    Leaving(picker) { open -> when (open) {
         Picker.TYPE -> PickerSheet("Type", typeNames.map { it to null }, typeNames[typeIndex], { picker = null }) { typeIndex = typeNames.indexOf(it) }
         Picker.GENRE -> PickerSheet(
             "Genre",
             listOf("All genres" to null) + genres.map { name -> name to ofType.count { m -> m.tags().any { it.equals(name, ignoreCase = true) } } },
             activeGenre ?: "All genres", { picker = null },
         ) { genre = it.takeUnless { name -> name == "All genres" } }
-        null -> Unit
-    }
+    } }
 
     // Results stay still while you type; a title you mark watched fades and the rest close the gap.
     val moving = words.isEmpty()
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = TabBarInset)) {
+    LazyColumn(modifier = modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = TabBarInset)) {
         item(key = "filters") {
             Column {
+                header()
                 Spacer(Modifier.height(8.dp))
                 SearchBar(query) { query = it }
                 Spacer(Modifier.height(12.dp))
@@ -227,14 +238,18 @@ internal fun WatchScreen(
         if (library.isEmpty()) item(key = "empty") {
             Column {
                 Spacer(Modifier.height(16.dp))
-                InsetGroup { ActionCell("Add title") { editing = null; editorOpen = true } }
+                InsetGroup {
+                    EmptyState(Icons.Outlined.Movie, "Your list is empty. Add something you want to watch.")
+                    CellDivider()
+                    ActionCell("Add title") { editing = null; editorOpen = true }
+                }
                 SectionFooter("Add titles one by one, or use the import button at the top for a CSV with type and title columns.")
             }
         } else if (shown.isEmpty()) item(key = "none") {
             Column {
                 Spacer(Modifier.height(16.dp))
                 InsetGroup {
-                    CellRow { Text(if (showWatched) "Nothing watched here yet." else "Nothing to watch here.", style = CremType.subhead, color = colors.secondaryLabel) }
+                    EmptyState(Icons.Outlined.Movie, if (showWatched) "Nothing watched here yet." else "Nothing to watch here.")
                     if (otherCount > 0) {
                         CellDivider()
                         ActionCell("See $otherCount in ${if (showWatched) "To watch" else "Watched"}") { showWatched = !showWatched }
@@ -271,7 +286,7 @@ internal fun WatchScreen(
         }
     }
 
-    library.firstOrNull { it.id == viewingId }?.let { media ->
+    Leaving(library.firstOrNull { it.id == viewingId }) { media ->
         TitleSheet(
             media,
             onDismiss = { viewingId = null },
@@ -285,7 +300,7 @@ internal fun WatchScreen(
         )
     }
 
-    if (editorOpen) MediaEditor(editing, genresOf(library),
+    WhileOpen(editorOpen) { MediaEditor(editing, genresOf(library),
         onDismiss = { editorOpen = false },
         onSave = { type, title, tags ->
             val previous = editing
@@ -309,8 +324,8 @@ internal fun WatchScreen(
                     }
                 } catch (error: Exception) { show(error.message ?: "Couldn't delete this title. Try again.", isError = true) }
             }
-        })
-    reviewing?.let { item -> MediaReviewSheet(item,
+        }) }
+    Leaving(reviewing) { item -> MediaReviewSheet(item,
         onDismiss = { reviewing = null },
         onSave = { rating, note ->
             scope.launch {
@@ -331,7 +346,7 @@ private fun PickCard(
 ) {
     val colors = Crem.colors
     Column(
-        modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+        modifier.arrive().padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(colors.accent.copy(alpha = 0.12f)).animateContentSize(cremSpring()).padding(20.dp),
     ) {
         Text(label.uppercase(), style = CremType.caption, color = colors.accent)
@@ -372,6 +387,7 @@ private fun TitleSheet(media: MediaEntity, onDismiss: () -> Unit, onReview: () -
         confirmEnabled = true,
         onDismiss = onDismiss,
         onConfirm = onReview,
+        doneText = null,
     ) {
         Text((listOf(typeLabel(media.mediaType)) + media.tags()).joinToString(" · "), style = CremType.subhead, color = colors.secondaryLabel)
         media.watchedAt?.let { stamp ->
@@ -417,16 +433,10 @@ private fun FilterButton(label: String, value: String, active: Boolean, modifier
 }
 
 /** A bottom sheet that lists the choices in one inset group; tapping one picks it and closes. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickerSheet(title: String, options: List<Pair<String, Int?>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val colors = Crem.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.groupedBackground,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-    ) {
+    AppSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text(title, style = CremType.title3, color = colors.label)
             Spacer(Modifier.height(16.dp))
@@ -529,12 +539,36 @@ private fun MediaReviewSheet(item: MediaEntity, onDismiss: () -> Unit, onSave: (
         onConfirm = { onSave(rating, note.trim()) },
     ) {
         SectionHeader("Your rating")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..5).forEach { score -> ChoicePill("$score", rating == score) { rating = score } }
-        }
+        InsetGroup { StarRating(rating) { rating = it } }
         SectionHeader("Review")
         InsetGroup { TextFieldCell(note, { note = it }, "Review note (optional)", singleLine = false) }
         SectionFooter("Saving marks it watched. Your rating shows in Dashboard.")
+    }
+}
+
+/** Five stars that light up to the one tapped, a beat apart. */
+@Composable
+private fun StarRating(rating: Int, onRate: (Int) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        (1..5).forEach { star ->
+            val lit = rating >= star
+            val fill by animateFloatAsState(
+                if (lit) 1f else 0f,
+                if (Crem.reducedMotion) snap() else tween(180, delayMillis = if (lit) star * 35 else 0),
+                label = "star",
+            )
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onRate(star)
+                },
+                modifier = Modifier.size(48.dp).semantics { this.selected = rating == star },
+            ) {
+                Icon(Icons.Rounded.StarBorder, contentDescription = if (star == 1) "1 star" else "$star stars", tint = Crem.colors.tertiaryLabel, modifier = Modifier.size(34.dp))
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Crem.colors.orange, modifier = Modifier.size(34.dp).scale(fill))
+            }
+        }
     }
 }
 

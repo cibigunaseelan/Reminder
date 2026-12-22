@@ -4,7 +4,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.json.JSONArray
 import java.time.Instant
-import java.time.LocalDateTime
 
 @Serializable
 data class RemoteReminder(

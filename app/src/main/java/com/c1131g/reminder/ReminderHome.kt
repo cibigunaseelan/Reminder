@@ -5,8 +5,8 @@ import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,16 +18,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,7 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.Instant
@@ -205,85 +212,105 @@ internal fun ReminderHome(
         val wide = maxWidth >= 600.dp
         val tabs = destinations.take(SETTINGS)
         if (wide) AppRail(tabs.map { it.title }, tabs.map { it.icon }, selected) { selected = it }
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .then(if (selected == 2) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                .padding(start = if (wide) RailWidth + 20.dp else 20.dp, end = 20.dp),
-        ) {
-            LargeTitle(destinations[selected].title, subtitle = subtitles[selected], onBack = back.takeIf { selected == SETTINGS }) {
-                if (selected == 0 || selected == 3) TopIconButton(Icons.Outlined.Settings, "Settings", openSettings)
-                when (selected) {
-                    0, 1 -> TopIconButton(Icons.Rounded.Add, "Add reminder") { editing = null; editorError = null; editorOpen = true }
-                    2 -> {
-                        TopIconButton(Icons.Outlined.FileDownload, "Import CSV") { watchImportRequests++ }
-                        TopIconButton(Icons.Rounded.Add, "Add title") { watchAddRequests++ }
-                    }
-                }
+        val retreat = rememberBarRetreat(selected)
+        // Each tab opens at its top, with its groups rising in.
+        key(selected) {
+            val scroll = rememberScrollState()
+            val library = rememberLazyListState()
+            val titleHeight = with(LocalDensity.current) { 44.dp.toPx() }
+            val scrolled by remember {
+                derivedStateOf { scroll.value > titleHeight || library.firstVisibleItemIndex > 0 || library.firstVisibleItemScrollOffset > titleHeight }
             }
-            if (actionMessage != null) SectionFooter(actionMessage.orEmpty(), colors.red)
-            when (selected) {
-                2 -> WatchScreen(ownerId, onEnsurePermissions, Modifier.weight(1f), watchAddRequests, watchImportRequests, snackbar)
-                3 -> DashboardScreen(ownerId)
-                4 -> SettingsScreen(
-                    email, busy || importing, message, syncState, exportMessage,
-                    onEnsurePermissions = onEnsurePermissions,
-                    onSyncNow = { ReminderSync.schedule(context) },
-                    onExport = { exportLauncher.launch("crem-backup-${LocalDate.now()}.json") },
-                    onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    onSignOut = onSignOut,
-                    ownerId = ownerId,
+            val title = destinations[selected].title
+            Column(Modifier.fillMaxSize().nestedScroll(retreat.watcher).padding(start = if (wide) RailWidth else 0.dp)) {
+                NavBar(
+                    title,
+                    scrolled,
+                    leading = { if (selected == SETTINGS) TopIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", back) },
+                    actions = {
+                        if (selected == 0 || selected == 3) TopIconButton(Icons.Outlined.Settings, "Settings", openSettings)
+                        when (selected) {
+                            0, 1 -> TopIconButton(Icons.Rounded.Add, "Add reminder") { editing = null; editorError = null; editorOpen = true }
+                            2 -> {
+                                TopIconButton(Icons.Outlined.FileDownload, "Import CSV") { watchImportRequests++ }
+                                TopIconButton(Icons.Rounded.Add, "Add title") { watchAddRequests++ }
+                            }
+                        }
+                    },
                 )
-                else -> {
-                    if (listed.isEmpty()) {
-                        Spacer(Modifier.height(16.dp))
-                        InsetGroup { CellRow { Text(destinations[selected].empty, style = CremType.subhead, color = colors.secondaryLabel) } }
-                    } else {
-                        val groups = listed.groupBy { (_, due) ->
-                            val date = due.toLocalDate()
-                            when {
-                                selected == 0 && date < today -> "Overdue"
-                                selected == 0 -> "Today"
-                                date == today.plusDays(1) -> "Tomorrow"
-                                else -> date.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))
+                Arriving {
+                    if (selected == 2) WatchScreen(
+                        ownerId, onEnsurePermissions, Modifier.weight(1f).padding(horizontal = 20.dp), watchAddRequests, watchImportRequests, snackbar, library,
+                    ) { LargeTitle(title, subtitles[selected]) }
+                    else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp)) {
+                        LargeTitle(title, subtitles[selected])
+                        if (actionMessage != null) SectionFooter(actionMessage.orEmpty(), colors.red)
+                        when (selected) {
+                            3 -> DashboardScreen(ownerId)
+                            4 -> SettingsScreen(
+                                email, busy || importing, message, syncState, exportMessage,
+                                onEnsurePermissions = onEnsurePermissions,
+                                onSyncNow = { ReminderSync.schedule(context) },
+                                onExport = { exportLauncher.launch("crem-backup-${LocalDate.now()}.json") },
+                                onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                                onSignOut = onSignOut,
+                                ownerId = ownerId,
+                            )
+                            else -> {
+                                if (listed.isEmpty()) {
+                                    Spacer(Modifier.height(16.dp))
+                                    InsetGroup { EmptyState(if (selected == 0) Icons.Outlined.TaskAlt else Icons.Outlined.CalendarMonth, destinations[selected].empty) }
+                                } else {
+                                    val groups = listed.groupBy { (_, due) ->
+                                        val date = due.toLocalDate()
+                                        when {
+                                            selected == 0 && date < today -> "Overdue"
+                                            selected == 0 -> "Today"
+                                            date == today.plusDays(1) -> "Tomorrow"
+                                            else -> date.format(DateTimeFormatter.ofPattern("EEEE, d MMM"))
+                                        }
+                                    }
+                                    groups.forEach { (header, rows) ->
+                                        SectionHeader(header)
+                                        InsetGroup(Modifier.animateContentSize(cremSpring())) {
+                                            // Keyed, so the row below a completed one doesn't inherit its tick.
+                                            rows.forEachIndexed { index, (item, due) -> key(item.id) {
+                                                if (index > 0) CellDivider(startInset = 52.dp)
+                                                ReminderRow(
+                                                    item, due,
+                                                    pendingDone = item.id in pendingDone,
+                                                    onToggle = { toggleDone(item) },
+                                                    onEdit = { editing = item; editorError = null; editorOpen = true },
+                                                    onSnooze = { scope.launch {
+                                                        try {
+                                                            ReminderData.snooze(context, ownerId, item.id)
+                                                            actionMessage = null
+                                                            snackbar.offerUndo("Snoozed ${item.displayTitle()} for 15 minutes") {
+                                                                ReminderData.upsert(context, item)
+                                                            }
+                                                        } catch (error: Exception) { actionMessage = error.message ?: "Couldn't snooze this reminder. Try again." }
+                                                    } },
+                                                )
+                                            } }
+                                        }
+                                    }
+                                    SectionFooter(if (selected == 0) "Tap the circle when you're done. Tap Undo if you change your mind." else "Tap a reminder to change or delete it.")
+                                }
+                                Spacer(Modifier.height(TabBarInset))
                             }
                         }
-                        groups.forEach { (header, rows) ->
-                            SectionHeader(header)
-                            InsetGroup(Modifier.animateContentSize(cremSpring())) {
-                                // Keyed, so the row below a completed one doesn't inherit its tick.
-                                rows.forEachIndexed { index, (item, due) -> key(item.id) {
-                                    if (index > 0) CellDivider(startInset = 52.dp)
-                                    ReminderRow(
-                                        item, due,
-                                        pendingDone = item.id in pendingDone,
-                                        onToggle = { toggleDone(item) },
-                                        onEdit = { editing = item; editorError = null; editorOpen = true },
-                                        onSnooze = { scope.launch {
-                                            try {
-                                                ReminderData.snooze(context, ownerId, item.id)
-                                                actionMessage = null
-                                                snackbar.offerUndo("Snoozed ${item.displayTitle()} for 15 minutes") {
-                                                    ReminderData.upsert(context, item)
-                                                }
-                                            } catch (error: Exception) { actionMessage = error.message ?: "Couldn't snooze this reminder. Try again." }
-                                        } },
-                                    )
-                                } }
-                            }
-                        }
-                        SectionFooter(if (selected == 0) "Tap the circle when you're done. Tap Undo if you change your mind." else "Tap a reminder to change or delete it.")
                     }
-                    Spacer(Modifier.height(TabBarInset))
                 }
             }
         }
+        if (!wide) BottomEdge(Modifier.align(Alignment.BottomCenter))
         if (!wide) GlassTabBar(
-            titles = tabs.map { it.title }, icons = tabs.map { it.icon }, selected = selected, onSelect = { selected = it },
+            titles = tabs.map { it.title }, icons = tabs.map { it.icon }, selected = selected, onSelect = { selected = it }, small = retreat.small,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth(),
         )
         }
     }
-    if (editorOpen) ReminderEditor(
+    WhileOpen(editorOpen) { ReminderEditor(
         ownerId = ownerId, existing = editing,
         error = editorError,
         onDismiss = { editorOpen = false },
@@ -301,8 +328,8 @@ internal fun ReminderHome(
                 snackbar.offerUndo("Deleted ${item.displayTitle()}") { ReminderData.upsert(context, item) }
             } catch (error: Exception) { editorError = error.message ?: "Couldn't delete this reminder. Try again." }
         } },
-    )
-    completingFriend?.let { friend ->
+    ) }
+    Leaving(completingFriend) { friend ->
         FriendCompletionDialog(friend, friendError, onDismiss = { completingFriend = null }, onSave = { note ->
             scope.launch {
                 try { ReminderData.complete(context, ownerId, friend.id, note); completingFriend = null }
@@ -342,7 +369,8 @@ private fun ReminderRow(
             }
         }) else null,
     ) {
-        Text(item.displayTitle(), style = CremType.body, color = if (pendingDone) colors.secondaryLabel else colors.label)
+        val titleColor by animateColorAsState(if (pendingDone) colors.secondaryLabel else colors.label, cremSpring(), label = "title")
+        StrikeText(item.displayTitle(), struck = pendingDone, style = CremType.body, color = titleColor)
         Text("$whenText · $kindLabel", style = CremType.subhead,
             color = if (isDue && due.toLocalDate().isBefore(LocalDate.now())) colors.red else colors.secondaryLabel)
         if (item.note.isNotBlank()) Text(item.note, style = CremType.footnote, color = colors.secondaryLabel)
@@ -431,7 +459,7 @@ private fun SettingsScreen(
     SectionFooter("Deletes your reminders, history and watch list from this phone and Supabase. Your sign-in account stays available.")
     Spacer(Modifier.height(TabBarInset))
 
-    if (confirmDelete) DeleteDataSheet(
+    WhileOpen(confirmDelete) { DeleteDataSheet(
         deleting = deleting,
         error = deleteError,
         onDismiss = { if (!deleting) confirmDelete = false },
@@ -448,7 +476,7 @@ private fun SettingsScreen(
                 } finally { deleting = false }
             }
         },
-    )
+    ) }
 }
 
 /** The Supabase project this build talks to, e.g. "abcdefghijklmnopqrst", so a switch is easy to confirm. */
@@ -458,19 +486,18 @@ internal fun cloudProject(url: String = BuildConfig.SUPABASE_URL): String =
 @Composable
 private fun DeleteDataSheet(deleting: Boolean, error: String?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     var typed by remember { mutableStateOf("") }
-    EditSheet(
-        title = "Delete all Crem data?",
-        confirmText = if (deleting) "Deleting…" else "Delete data",
-        confirmEnabled = typed == "DELETE" && !deleting,
-        onDismiss = onDismiss,
-        onConfirm = onConfirm,
+    AskSheet(
+        Icons.Outlined.DeleteOutline,
+        "Delete all Crem data?",
+        "This removes your reminders, history and watch list. It can't be undone. Export first if you want a copy. Type DELETE to confirm.",
+        onDismiss,
     ) {
-        SectionHeader("Type DELETE to confirm")
-        InsetGroup { TextFieldCell(typed, { typed = it }, "DELETE") }
-        SectionFooter(
-            error ?: "This removes your reminders, history and watch list. It can't be undone. Export first if you want a copy.",
-            if (error != null) Crem.colors.red else Crem.colors.secondaryLabel,
-        )
+        InsetGroup { TextFieldCell(typed, { typed = it }, "Type DELETE") }
+        if (error != null) SectionFooter(error, Crem.colors.red)
+        // A failed try starts a fresh button, so it can be held again.
+        key(error) {
+            HoldToDelete(onConfirm, text = if (deleting) "Deleting…" else "Hold to delete data", enabled = typed == "DELETE" && !deleting)
+        }
     }
 }
 

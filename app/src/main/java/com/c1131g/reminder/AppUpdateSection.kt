@@ -1,8 +1,7 @@
 package com.c1131g.reminder
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,8 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import java.io.File
+import kotlinx.coroutines.launch
 
 private sealed interface UpdateState {
     data object Checking : UpdateState
@@ -51,7 +50,7 @@ internal fun AppUpdateSection() {
     }
     SectionHeader("App updates")
     InsetGroup {
-        CellRow {
+        CellRow(Modifier.animateContentSize(glide())) {
             Text("Crem $current", style = CremType.body, color = colors.label)
             Text(
                 when (val s = state) {
@@ -66,12 +65,7 @@ internal fun AppUpdateSection() {
                 color = if (state is UpdateState.Failed) colors.red else colors.secondaryLabel,
             )
             (state as? UpdateState.Downloading)?.let {
-                LinearProgressIndicator(
-                    progress = { it.progress },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    color = colors.accent,
-                    trackColor = colors.fill,
-                )
+                GrowBar(it.progress, modifier = Modifier.padding(top = 8.dp))
             }
         }
         when (val s = state) {

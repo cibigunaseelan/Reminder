@@ -3,22 +3,9 @@ package com.c1131g.reminder
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material3.Surface
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -26,6 +13,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,10 +29,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,8 +38,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -62,24 +49,28 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,7 +124,21 @@ private val DarkCrem = CremColors(
     green = Color(0xFF30D158), red = Color(0xFFFF453A), orange = Color(0xFFFF9F0A),
 )
 
-private val LocalCremColors = staticCompositionLocalOf { LightCrem }
+/** The same colors one step lighter for a sheet in dark mode, so its edge shows against the page behind it. */
+internal fun CremColors.raised(): CremColors =
+    if (groupedBackground != Color.Black) {
+        this
+    } else {
+        copy(
+            groupedBackground = Color(0xFF1C1C1E),
+            cell = Color(0xFF2C2C2E),
+            fill = Color(0xFF3A3A3C),
+            separator = Color(0xFF48484A),
+            tertiaryLabel = Color(0xFF7C7C80),
+        )
+    }
+
+internal val LocalCremColors = staticCompositionLocalOf { LightCrem }
 private val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object Crem {
@@ -212,15 +217,10 @@ fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
 
 // ---- Screen structure ----
 
-/** An iOS-style header: actions sit top-right like a navigation bar, then the large title and an optional subtitle. */
+/** The large title at the top of a page. It scrolls away; [NavBar] keeps the buttons and a small copy. */
 @Composable
-fun LargeTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Column(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) TopIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", onBack)
-            Spacer(Modifier.weight(1f))
-            actions()
-        }
+fun LargeTitle(title: String, subtitle: String? = null) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Text(title, style = CremType.largeTitle, color = Crem.colors.label)
         if (subtitle != null) Text(subtitle, style = CremType.subhead, color = Crem.colors.secondaryLabel)
     }
@@ -235,7 +235,7 @@ fun TopIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
 
 @Composable
 fun SectionHeader(text: String, trailing: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.arrive().fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         Text(text, style = CremType.headline, color = Crem.colors.label, modifier = Modifier.weight(1f))
         if (trailing != null) Text(trailing, style = CremType.footnote, color = Crem.colors.secondaryLabel)
     }
@@ -243,12 +243,12 @@ fun SectionHeader(text: String, trailing: String? = null) {
 
 @Composable
 fun SectionFooter(text: String, color: Color = Crem.colors.secondaryLabel) {
-    Text(text, style = CremType.footnote, color = color, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    Text(text, style = CremType.footnote, color = color, modifier = Modifier.arrive().padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
 @Composable
 fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Crem.colors.cell), content = content)
+    Column(modifier.arrive().fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Crem.colors.cell), content = content)
 }
 
 /** For lazy lists: one item of an inset group, rounding only the group's outer corners. */
@@ -256,7 +256,7 @@ fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
 fun Modifier.insetGroupItem(index: Int, count: Int): Modifier {
     val top = if (index == 0) 22.dp else 0.dp
     val bottom = if (index == count - 1) 22.dp else 0.dp
-    return this.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(Crem.colors.cell)
+    return this.arrive().fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(Crem.colors.cell)
 }
 
 @Composable
@@ -336,15 +336,20 @@ fun TextFieldCell(
 
 // ---- Buttons and controls ----
 
+/** [doneText], once set, replaces the words with a tick on green: the work is finished. */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, doneText: String? = null, onClick: () -> Unit) {
+    val lit = enabled || doneText != null
+    val fill by animateColorAsState(
+        if (doneText != null) Crem.colors.green else if (enabled) Crem.colors.accent else Crem.colors.fill, cremSpring(), label = "primaryFill",
+    )
     val source = remember { MutableInteractionSource() }
     Box(
         modifier.fillMaxWidth().height(52.dp).pressScale(source).clip(CircleShape)
-            .background(if (enabled) Crem.colors.accent else Crem.colors.fill)
+            .background(fill)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = CremType.headline, color = if (enabled) Color.White else Crem.colors.tertiaryLabel) }
+    ) { DoneLabel(text, doneText != null, if (lit) Color.White else Crem.colors.tertiaryLabel, doneText ?: "Saved") }
 }
 
 /** The quieter companion to PrimaryButton: accent text on a soft fill. */
@@ -365,7 +370,7 @@ fun CompletionCircle(checked: Boolean, enabled: Boolean, description: String, on
     val fill by animateFloatAsState(if (checked) 1f else 0f, cremSpring(), label = "fill")
     val check by animateFloatAsState(if (checked) 1f else 0f, checkPopSpring(), label = "check")
     Box(
-        Modifier.size(48.dp)
+        Modifier.size(48.dp).burst(checked, colors.green)
             .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Checkbox, onClick = onToggle)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -388,9 +393,9 @@ fun SegmentedControl(options: List<String>, selectedIndex: Int, onSelect: (Int) 
     // The track is the full 48 dp target; the thumb is inset 4 dp inside it.
     BoxWithConstraints(modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(colors.fill)) {
         val segment = maxWidth / options.size
-        val offset by animateDpAsState(segment * selectedIndex, cremSpring(), label = "thumb")
+        val (start, end) = liquidEdges(selectedIndex, segment)
         Box(
-            Modifier.offset(x = offset).width(segment).fillMaxHeight().padding(4.dp)
+            Modifier.offset(x = start).width(end - start).fillMaxHeight().padding(4.dp)
                 .shadow(3.dp, CircleShape).clip(CircleShape)
                 .background(colors.thumb),
         )
@@ -414,10 +419,11 @@ fun SegmentedControl(options: List<String>, selectedIndex: Int, onSelect: (Int) 
 fun ChoicePill(text: String, selected: Boolean, onClick: () -> Unit) {
     val colors = Crem.colors
     val source = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(if (selected) colors.accent else colors.fill, cremSpring(), label = "pill")
     Box(Modifier.heightIn(min = 48.dp).pressScale(source), contentAlignment = Alignment.Center) {
         Box(
             Modifier.height(48.dp).clip(CircleShape)
-                .background(if (selected) colors.accent else colors.fill)
+                .background(fill)
                 .clickable(source, indication = null, role = Role.RadioButton, onClick = onClick)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
@@ -457,7 +463,6 @@ fun LazyItemScope.rowMotion(enabled: Boolean): Modifier =
 // ---- Sheets and alerts ----
 
 /** Bottom sheet for creating and editing: a title, the form, and one PrimaryButton at the bottom. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditSheet(
     title: String,
@@ -465,22 +470,26 @@ fun EditSheet(
     confirmEnabled: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    /** Shown with a tick on the button once the work closes the sheet; null when the button only leads on. */
+    doneText: String? = "Saved",
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = state,
-        containerColor = Crem.colors.groupedBackground,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
-        ) {
-            Text(title, style = CremType.title3, color = Crem.colors.label)
+    val leaving = sheetLeaving
+    var confirmed by remember { mutableStateOf(false) }
+    val done = doneText.takeIf { confirmed && leaving }
+    AppSheet({ confirmed = false; onDismiss() }, linger = done != null) {
+        Text(title, style = CremType.title3, color = Crem.colors.label, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
+        SheetBody {
             content()
-            Spacer(Modifier.height(24.dp))
-            PrimaryButton(confirmText, enabled = confirmEnabled, onClick = onConfirm)
+            Spacer(Modifier.height(8.dp))
+        }
+        Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)) {
+            PrimaryButton(confirmText, enabled = confirmEnabled, doneText = done) {
+                if (!leaving) {
+                    confirmed = true
+                    onConfirm()
+                }
+            }
         }
     }
 }
@@ -491,55 +500,13 @@ suspend fun SnackbarHostState.offerUndo(message: String, onUndo: suspend () -> U
     if (showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onUndo()
 }
 
-/** The app's snackbar: dark pill, accent Undo. */
+/** The app's snackbar: dark pill, a light indigo Undo that reads on it. */
 @Composable
 fun CremSnackbarHost(state: SnackbarHostState) {
     val colors = Crem.colors
     SnackbarHost(state) { data ->
-        Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = colors.label,
-            contentColor = colors.groupedBackground, actionColor = colors.accent)
-    }
-}
-
-/** A floating glass pill tab bar: a soft accent lens glides to the selected tab. */
-@Composable
-fun GlassTabBar(titles: List<String>, icons: List<ImageVector>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Crem.colors
-    val haptics = LocalHapticFeedback.current
-    val dark = isSystemInDarkTheme()
-    Surface(
-        modifier = modifier
-            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
-            .border(0.5.dp, if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.7f), CircleShape),
-        shape = CircleShape,
-        color = colors.cell.copy(alpha = if (dark) 0.86f else 0.9f),
-    ) {
-        BoxWithConstraints(Modifier.padding(5.dp).height(58.dp)) {
-            val itemWidth = maxWidth / titles.size
-            val lens by animateDpAsState(itemWidth * selected, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "tabLens")
-            // A page opened over the tabs, such as Settings, has no tab to mark.
-            if (selected in titles.indices) Box(Modifier.offset(x = lens).width(itemWidth).fillMaxHeight().clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)))
-            Row(Modifier.fillMaxSize()) {
-                titles.forEachIndexed { index, title ->
-                    val isSelected = index == selected
-                    val tint by animateColorAsState(if (isSelected) colors.accent else colors.secondaryLabel, cremSpring(), label = "tabTint")
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) {
-                                if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelect(index)
-                            }
-                            .semantics { contentDescription = title },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(icons[index], contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-                        Text(title, style = CremType.caption.copy(fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium),
-                            color = tint, maxLines = 1)
-                    }
-                }
-            }
-        }
+        Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = if (colors.label == Color.Black) Color(0xFF1C1C1E) else colors.label,
+            contentColor = colors.groupedBackground, actionColor = if (colors.label == Color.Black) Color(0xFFAFADFF) else Color(0xFF4644C4))
     }
 }
 

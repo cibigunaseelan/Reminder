@@ -5,7 +5,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 class ReminderItemTest {
     private fun item(date: String, rule: RepeatRule, mask: Int = 0) = ReminderItem(
@@ -49,6 +51,41 @@ class ReminderItemTest {
         assertEquals("2027-06-10T08:00", birthday.nextDue(LocalDate.parse("2026-06-11")).toString())
         assertEquals("2027-06-10T08:00", birthday.copy(completedThrough = LocalDate.parse("2026-06-10"))
             .nextDue(LocalDate.parse("2026-06-10")).toString())
+    }
+
+    @Test fun anIgnoredRepeatStaysOverdueButRingsAgain() {
+        val daily = item("2026-12-01", RepeatRule.DAILY)
+        assertEquals("2026-12-01T08:00", daily.nextDue(LocalDate.parse("2026-12-05")).toString())
+        assertEquals("2026-12-05T08:00", daily.nextAlarm(LocalDateTime.parse("2026-12-05T07:59")).toString())
+        assertEquals("2026-12-06T08:00", daily.nextAlarm(LocalDateTime.parse("2026-12-05T08:00")).toString())
+        val weekly = item("2026-12-01", RepeatRule.WEEKLY)
+        assertEquals("2026-12-08T08:00", weekly.nextAlarm(LocalDateTime.parse("2026-12-01T08:00")).toString())
+        val chosen = item("2026-12-02", RepeatRule.WEEKDAYS, weekdayMask(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)))
+        assertEquals("2026-12-07T08:00", chosen.nextAlarm(LocalDateTime.parse("2026-12-02T09:00")).toString())
+    }
+
+    @Test fun anIgnoredBirthdayRingsNextYear() {
+        val birthday = item("1988-06-10", RepeatRule.YEARLY).copy(kind = ReminderKind.BIRTHDAY)
+        assertEquals("2027-06-10T08:00", birthday.nextAlarm(LocalDateTime.parse("2026-06-10T08:00")).toString())
+    }
+
+    @Test fun aOneTimeReminderRingsOnce() {
+        val once = item("2026-12-01", RepeatRule.ONCE)
+        assertEquals("2026-12-01T08:00", once.nextAlarm(LocalDateTime.parse("2026-11-30T12:00")).toString())
+        assertNull(once.nextAlarm(LocalDateTime.parse("2026-12-01T08:00")))
+    }
+
+    @Test fun aSnoozeRingsFirstThenTheRepeatGoesOn() {
+        val until = LocalDateTime.parse("2026-12-01T08:15")
+        val daily = item("2026-12-01", RepeatRule.DAILY)
+            .copy(snoozedUntilMillis = until.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        assertEquals(until, daily.nextAlarm(LocalDateTime.parse("2026-12-01T08:01")))
+        assertEquals("2026-12-02T08:00", daily.nextAlarm(until).toString())
+    }
+
+    @Test fun aReminderStartingLaterWaitsForItsStart() {
+        val later = item("2026-12-20", RepeatRule.DAILY)
+        assertEquals("2026-12-20T08:00", later.nextAlarm(LocalDateTime.parse("2026-12-01T09:00")).toString())
     }
 
     @Test fun leapDayBirthdayClampsInOrdinaryYear() {

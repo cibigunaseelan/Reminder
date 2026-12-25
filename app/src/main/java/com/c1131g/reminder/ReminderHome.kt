@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -294,7 +295,7 @@ internal fun ReminderHome(
                                             } }
                                         }
                                     }
-                                    SectionFooter(if (selected == 0) "Tap the circle when you're done. Tap Undo if you change your mind." else "Tap a reminder to change or delete it.")
+                                    SectionFooter(if (selected == 0) "Swipe right when you're done, or left to snooze. Tap Undo if you change your mind." else "Tap a reminder to change or delete it.")
                                 }
                                 Spacer(Modifier.height(TabBarInset))
                             }
@@ -354,7 +355,10 @@ private fun ReminderRow(
     val whenText = if (alert.toLocalDate() == LocalDate.now()) alert.format(timeFormat)
         else alert.format(DateTimeFormatter.ofPattern("EEE, d MMM · h:mm a"))
     val kindLabel = kindLabel(item.kind)
-    CellRow(
+    val canSnooze = due.toLocalDate() <= LocalDate.now() && !pendingDone
+    val done = SwipeAction(if (pendingDone) "Undo" else "Done", Icons.Rounded.Check, colors.green, onToggle)
+    val snooze = SwipeAction("15 min", Icons.Outlined.Snooze, colors.accent, onSnooze)
+    SwipeRow(colors.cell, right = done.takeIf { isDue }, left = snooze.takeIf { canSnooze }) { CellRow(
         onClick = onEdit,
         leading = {
             CompletionCircle(
@@ -363,7 +367,7 @@ private fun ReminderRow(
                 onToggle = onToggle,
             )
         },
-        trailing = if (due.toLocalDate() <= LocalDate.now() && !pendingDone) ({
+        trailing = if (canSnooze) ({
             IconButton(onClick = onSnooze, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Snooze, contentDescription = "Snooze ${item.displayTitle()} for 15 minutes", tint = colors.accent)
             }
@@ -375,7 +379,7 @@ private fun ReminderRow(
             color = if (isDue && due.toLocalDate().isBefore(LocalDate.now())) colors.red else colors.secondaryLabel)
         if (item.note.isNotBlank()) Text(item.note, style = CremType.footnote, color = colors.secondaryLabel)
         if (item.tags.isNotEmpty()) Text(item.tags.joinToString(" · "), style = CremType.footnote, color = colors.secondaryLabel)
-    }
+    } }
 }
 
 private fun kindLabel(kind: ReminderKind) = when (kind) {

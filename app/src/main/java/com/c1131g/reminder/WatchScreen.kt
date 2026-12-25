@@ -74,6 +74,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlin.random.Random
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -221,17 +222,16 @@ internal fun WatchScreen(
                 onWatched = { todaySuggestion?.item?.let { reviewing = it } },
                 onOpen = { viewingId = todaySuggestion?.item?.id },
                 onClear = { MediaData.clearSuggestion(context, ownerId); message = null },
-                onSuggest = { another ->
-                    scope.launch {
-                        val chosen = MediaData.suggestToday(context, ownerId, another = another)
-                        val kind = suggestionType(LocalDate.now()).lowercase()
-                        when {
-                            chosen == null && another -> show("No other unwatched $kind to pick. Add one first.", isError = true)
-                            chosen == null -> show("Add an unwatched $kind first.", isError = true)
-                            else -> show("Picked ${chosen.title}.")
-                        }
-                    }
+                titles = library.filter { it.watchedAt == null && it.mediaType == suggestionType(LocalDate.now()) }.map { it.title },
+                onSpin = { another ->
+                    val chosen = MediaData.suggestToday(context, ownerId, another = another)
+                    val kind = suggestionType(LocalDate.now()).lowercase()
+                    // The reel says what was picked, so a message here would give it away.
+                    if (chosen != null) message = null
+                    else if (another) show("No other unwatched $kind to pick. Add one first.", isError = true)
+                    else show("Add an unwatched $kind first.", isError = true)
                     onEnsurePermissions()
+                    chosen
                 },
             )
         }
@@ -342,16 +342,31 @@ internal fun WatchScreen(
 @Composable
 private fun PickCard(
     modifier: Modifier, label: String, pick: MediaEntity?, onWatched: () -> Unit, onOpen: () -> Unit,
-    onClear: () -> Unit, onSuggest: (another: Boolean) -> Unit,
+    onClear: () -> Unit, titles: List<String>, onSpin: suspend (another: Boolean) -> MediaEntity?,
 ) {
     val colors = Crem.colors
+    val scope = rememberCoroutineScope()
+    var spinning by remember { mutableStateOf(false) }
+    // Set once the pick is known and saved, so leaving during the spin loses nothing.
+    var reel by remember { mutableStateOf<List<String>?>(null) }
+    var landed by remember { mutableIntStateOf(0) }
+    fun spin(another: Boolean) {
+        if (spinning) return
+        spinning = true
+        scope.launch {
+            try { reel = onSpin(another)?.let { reelTitles(titles, it.title, Random.Default) } }
+            finally { spinning = reel != null }
+        }
+    }
     Column(
-        modifier.arrive().padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+        modifier.confetti(landed).arrive().padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(colors.accent.copy(alpha = 0.12f)).animateContentSize(cremSpring()).padding(20.dp),
     ) {
         Text(label.uppercase(), style = CremType.caption, color = colors.accent)
         Spacer(Modifier.height(6.dp))
-        if (pick != null) {
+        if (spinning) {
+            reel?.let { SpinReel(it) { spinning = false; reel = null; landed++ } } ?: Spacer(Modifier.height(ReelHeight))
+        } else if (pick != null) {
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open details", onClick = onOpen)) {
                 // Only the title changes with the pick; the buttons under it stay where they are.
                 SwapUp(pick, key = { it.id }) { shown ->
@@ -365,14 +380,14 @@ private fun PickCard(
             PrimaryButton("Mark watched", onClick = onWatched)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Pick another", Modifier.weight(1f)) { onSuggest(true) }
+                SecondaryButton("Spin again", Modifier.weight(1f)) { spin(another = true) }
                 SecondaryButton("Clear", Modifier.weight(1f), onClick = onClear)
             }
         } else {
             Text("Nothing picked yet", style = CremType.title3, color = colors.label)
-            Text("Get tonight's suggestion from your unwatched list.", style = CremType.subhead, color = colors.secondaryLabel)
+            Text("Give it a spin and let your unwatched list decide.", style = CremType.subhead, color = colors.secondaryLabel)
             Spacer(Modifier.height(16.dp))
-            PrimaryButton("Suggest now") { onSuggest(false) }
+            PrimaryButton("Give it a spin") { spin(another = false) }
         }
     }
 }

@@ -49,8 +49,12 @@ class MediaSuggestionAndroidTest {
                     while (dao.findMedia(owner, item.id)?.suggestionCycle != 1) delay(100)
                 }
                 assertEquals(1, dao.findMedia(owner, item.id)?.suggestionCycle)
-                assertEquals(item.id, context.getSharedPreferences("media-suggestion", Context.MODE_PRIVATE)
-                    .getString("id-$owner", null))
+                // The pick is remembered just after the row is saved.
+                val picks = context.getSharedPreferences("media-suggestion", Context.MODE_PRIVATE)
+                withTimeout(5_000) {
+                    while (picks.getString("id-$owner", null) == null) delay(100)
+                }
+                assertEquals(item.id, picks.getString("id-$owner", null))
                 assertTrue(dao.findMedia(owner, item.id)?.pending == true)
                 val manager = context.getSystemService(NotificationManager::class.java)
                 withTimeout(5_000) {

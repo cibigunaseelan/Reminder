@@ -33,9 +33,8 @@ object ReminderAlarms {
 
     fun schedule(context: Context, item: ReminderItem) {
         cancel(context, item.id)
-        val at = item.alertAt() ?: return
+        val at = item.nextAlarm() ?: return
         val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (millis <= System.currentTimeMillis()) return
         val manager = context.getSystemService(AlarmManager::class.java)
         val pending = requireNotNull(alarmIntent(context, item.id, item.ownerId, PendingIntent.FLAG_UPDATE_CURRENT))
         try {
@@ -138,7 +137,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ReminderAlarms.actionComplete -> ReminderData.complete(context, owner, id)
                     ReminderAlarms.actionSnooze -> ReminderData.snooze(context, owner, id)
-                    else -> ReminderAlarms.notify(context, item)
+                    else -> {
+                        ReminderAlarms.notify(context, item)
+                        // Set the following alert now, so ignoring this one doesn't end the repeats.
+                        ReminderAlarms.schedule(context, item)
+                    }
                 }
             }
         }

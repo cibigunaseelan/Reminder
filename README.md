@@ -10,7 +10,7 @@ Keep the interface focused on the next reminder and its outcome. Use familiar An
 
 ## Install on your Android phone
 
-Open the latest successful **Reminder Android checks** run under [GitHub Actions](https://github.com/C1131-G/Reminder/actions/workflows/android.yml). Download the `reminder-debug-apk` artifact, unzip it, and install `app-debug.apk` on your phone. Android may ask you to allow installs from the app you used to open the APK. This build is already configured for the same Supabase project as Task; sign in with your Task account.
+Open the latest successful **Reminder Android checks** run under [GitHub Actions](https://github.com/cibigunaseelan/Reminder/actions/workflows/android.yml). Download the `reminder-debug-apk` artifact, unzip it, and install `app-debug.apk` on your phone. Android may ask you to allow installs from the app you used to open the APK. This build is already configured for the same Supabase project as Task; sign in with your Task account.
 
 ## Build from source
 
@@ -69,7 +69,7 @@ SERIES,Example Show,drama
 
 The importer skips duplicate type and title pairs, reports invalid rows, and accepts files up to 2 MB. The library and 1 to 5 ratings and review notes are saved offline and sync through the same owner-protected Supabase project as Task. **Watched** shows your private history.
 
-Settings starts with a 7 PM local-time suggestion for weekday movies and weekend series. Change either time there. The app randomly chooses an unwatched title that has been suggested the fewest times, so it goes through the current unwatched cycle before repeating. Open Watch for today's pick, or tap **Suggest now**. The daily Android notification uses the same notification and exact alarm permissions as reminders; Android can deliver it later if exact alarm access is denied. Suggestions and their rotation count are saved on this phone and the media rotation count syncs with the library.
+Settings starts with a 7 PM local-time suggestion for weekday movies and weekend series. Change either time there. The app randomly chooses an unwatched title that has been suggested the fewest times, so it goes through the current unwatched cycle before repeating. Open Watch for today's pick, or tap **Give it a spin**: a reel of your unwatched titles turns and stops on the pick. **Spin again** swaps it for another title. On Today, swipe a due reminder right to complete it or left to snooze it for 15 minutes. The daily Android notification uses the same notification and exact alarm permissions as reminders; Android can deliver it later if exact alarm access is denied. Suggestions and their rotation count are saved on this phone and the media rotation count syncs with the library.
 
 ### Two phone sync check
 

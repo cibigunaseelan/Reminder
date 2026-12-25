@@ -26,7 +26,7 @@ data class AppRelease(val version: String, val apkUrl: String, val notes: String
  * to Android's installer. Updates only install over a build signed with the same key.
  */
 object AppUpdater {
-    private const val LATEST = "https://api.github.com/repos/C1131-G/Reminder/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/cibigunaseelan/Reminder/releases/latest"
 
     suspend fun latest(): AppRelease? = withContext(Dispatchers.IO) {
         val connection = open(LATEST)
